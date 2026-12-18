@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // MDZ WiFi Bridge: USB-only setup page for Espressif's IoT Bridge.
 #include <stdint.h>
+#include <stdbool.h>
+#include <arpa/inet.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -137,7 +139,12 @@ static esp_err_t setup_post(httpd_req_t *req)
     char origin[128] = {0}, host[80] = {0}, expected[128] = {0};
     if (httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin)) != ESP_OK ||
         httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host)) != ESP_OK) return denied(req);
-    snprintf(expected, sizeof(expected), "http://%s", host);
+    uint32_t local_ip = 0;
+    char local_host[INET_ADDRSTRLEN] = {0};
+    if (!socket_ipv4(httpd_req_to_sockfd(req), false, &local_ip) ||
+        !inet_ntop(AF_INET, &local_ip, local_host, sizeof(local_host)) || strcmp(host, local_host) != 0)
+        return denied(req);
+    snprintf(expected, sizeof(expected), "http://%s", local_host);
     if (strcmp(origin, expected) != 0) return denied(req);
     char body[400];
     if (req->content_len == 0 || req->content_len >= sizeof(body))
