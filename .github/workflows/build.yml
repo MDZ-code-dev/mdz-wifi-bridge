@@ -1,0 +1,80 @@
+name: Build MDZ WiFi Bridge
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'firmware/**'
+      - '.github/workflows/build.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    container:
+      image: espressif/idf:v5.5.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare pinned ESP-IoT-Bridge source
+        shell: bash
+        run: |
+          git clone https://github.com/espressif/esp-iot-bridge.git upstream
+          git -C upstream checkout 7c2127a71a6cd705e49e67079f7fa6b6e3a23e10
+          cp firmware/app_main.c upstream/examples/wireless_nic/main/app_main.c
+          cd upstream/examples/wireless_nic
+          cat > main/idf_component.yml <<'EOF'
+          dependencies:
+            espressif/iot_bridge:
+              version: "*"
+              override_path: "../../../components/iot_bridge"
+          EOF
+          cat > main/CMakeLists.txt <<'EOF'
+          idf_component_register(SRCS "app_main.c" INCLUDE_DIRS "." REQUIRES esp_http_server esp_wifi esp_event esp_netif nvs_flash)
+          EOF
+          sed -i -E '/^CONFIG_(ESPTOOLPY_FLASHSIZE_[0-9]+MB|BRIDGE_DATA_FORWARDING_NETIF_.*|BRIDGE_NETIF_ETHERNET_AUTO_WAN_OR_LAN|FREERTOS_UNICORE)=/d' sdkconfig.defaults
+          cat >> sdkconfig.defaults <<'EOF'
+          CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+          CONFIG_BRIDGE_ENABLE=y
+          CONFIG_BRIDGE_EXTERNAL_NETIF_STATION=y
+          CONFIG_BRIDGE_ETHERNET_NETIF_ENABLE=n
+          CONFIG_BRIDGE_NETIF_ETHERNET_AUTO_WAN_OR_LAN=n
+          CONFIG_BRIDGE_DATA_FORWARDING_NETIF_ETHERNET=n
+          CONFIG_BRIDGE_DATA_FORWARDING_NETIF_SOFTAP=n
+          CONFIG_BRIDGE_DATA_FORWARDING_NETIF_USB=y
+          CONFIG_BRIDGE_STATION_CANCEL_AUTO_CONNECT_WHEN_DISCONNECTED=n
+          CONFIG_BRIDGE_STATIC_DNS_SERVER_MAIN="1.1.1.1"
+          CONFIG_BRIDGE_STATIC_DNS_SERVER_BACKUP="8.8.8.8"
+          CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+          CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+          CONFIG_BT_ENABLED=n
+          CONFIG_APP_BRIDGE_USE_WEB_SERVER=n
+          CONFIG_APP_BRIDGE_USE_WIFI_PROVISIONING_OVER_BLE=n
+          EOF
+          sed -i -E '/^CONFIG_(FREERTOS_UNICORE|USB_TASK_CORE_ID|TINYUSB_NET_MODE_NCM|TINYUSB_NET_MODE_ECM_RNDIS)=/d' sdkconfig.defaults.esp32s3
+          cat >> sdkconfig.defaults.esp32s3 <<'EOF'
+          CONFIG_FREERTOS_UNICORE=n
+          CONFIG_TINYUSB_NET_MODE_ECM_RNDIS=y
+          CONFIG_TINYUSB_NET_ENABLED=y
+          CONFIG_TINYUSB_TASK_AFFINITY_CPU0=y
+          EOF
+          # Avoid printing saved Wi-Fi passwords even if logging is changed.
+          sed -i '/ESP_LOGI(TAG, "Found password /d' ../../components/iot_bridge/src/bridge_wifi.c
+      - name: Build and merge binary
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          cd upstream/examples/wireless_nic
+          idf.py set-target esp32s3
+          idf.py build
+          grep -qx 'CONFIG_BRIDGE_DATA_FORWARDING_NETIF_USB=y' sdkconfig
+          grep -qx 'CONFIG_BRIDGE_EXTERNAL_NETIF_STATION=y' sdkconfig
+          grep -qx 'CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y' sdkconfig
+          grep -qx 'CONFIG_TINYUSB_NET_MODE_ECM_RNDIS=y' sdkconfig
+          idf.py merge-bin -o "$GITHUB_WORKSPACE/MDZ-WiFi-Bridge-ESP32S3-N8R8.bin" -f raw
+          test -s "$GITHUB_WORKSPACE/MDZ-WiFi-Bridge-ESP32S3-N8R8.bin"
+      - name: Upload flashable firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: MDZ-WiFi-Bridge-ESP32S3-N8R8
+          path: MDZ-WiFi-Bridge-ESP32S3-N8R8.bin
+          if-no-files-found: error
