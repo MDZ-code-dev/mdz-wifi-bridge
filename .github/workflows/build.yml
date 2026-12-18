@@ -50,11 +50,10 @@ jobs:
           CONFIG_APP_BRIDGE_USE_WEB_SERVER=n
           CONFIG_APP_BRIDGE_USE_WIFI_PROVISIONING_OVER_BLE=n
           EOF
-          sed -i -E '/^CONFIG_(FREERTOS_UNICORE|USB_TASK_CORE_ID|TINYUSB_NET_MODE_NCM|TINYUSB_NET_MODE_ECM_RNDIS)=/d' sdkconfig.defaults.esp32s3
+          sed -i -E '/^CONFIG_(FREERTOS_UNICORE|USB_TASK_CORE_ID|TINYUSB_NET_MODE_NCM|TINYUSB_NET_MODE_ECM_RNDIS|TINYUSB_NET_ENABLED|TINYUSB_NET_ECM)=/d' sdkconfig.defaults.esp32s3
           cat >> sdkconfig.defaults.esp32s3 <<'EOF'
           CONFIG_FREERTOS_UNICORE=n
-          CONFIG_TINYUSB_NET_MODE_ECM_RNDIS=y
-          CONFIG_TINYUSB_NET_ENABLED=y
+          CONFIG_TINYUSB_NET_MODE_NCM=y
           CONFIG_TINYUSB_TASK_AFFINITY_CPU0=y
           EOF
           # Avoid printing saved Wi-Fi passwords even if logging is changed.
@@ -69,7 +68,7 @@ jobs:
           grep -qx 'CONFIG_BRIDGE_DATA_FORWARDING_NETIF_USB=y' sdkconfig
           grep -qx 'CONFIG_BRIDGE_EXTERNAL_NETIF_STATION=y' sdkconfig
           grep -qx 'CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y' sdkconfig
-          grep -qx 'CONFIG_TINYUSB_NET_MODE_ECM_RNDIS=y' sdkconfig
+          grep -qx 'CONFIG_TINYUSB_NET_MODE_NCM=y' sdkconfig
           idf.py merge-bin -o "$GITHUB_WORKSPACE/MDZ-WiFi-Bridge-ESP32S3-N8R8.bin" -f raw
           test -s "$GITHUB_WORKSPACE/MDZ-WiFi-Bridge-ESP32S3-N8R8.bin"
       - name: Upload flashable firmware
